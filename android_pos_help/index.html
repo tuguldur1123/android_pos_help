@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Андройд посын тусламжийн гарын авлага</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: #f4f5f7;
+      color: #1f2937;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 16px;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .sky-scene {
+      position: fixed;
+      z-index: 0;
+      inset: 0;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      pointer-events: none;
+      background: #101927;
+    }
+
+    body:not([data-page="home"]) .sky-scene {
+      display: none;
+    }
+
+    .sky-backdrop {
+      position: absolute;
+      inset: -24px;
+      width: calc(100% + 48px);
+      height: calc(100% + 48px);
+      object-fit: cover;
+      object-position: center bottom;
+      opacity: 0;
+      filter: blur(24px) brightness(0.48) saturate(0.8);
+      transform: scale(1.04);
+      transition: opacity 5s linear;
+    }
+
+    #sky-backdrop-current {
+      z-index: 0;
+      opacity: 1;
+    }
+
+    #sky-backdrop-next {
+      z-index: 0;
+    }
+
+    .sky-photo {
+      position: absolute;
+      z-index: 1;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center bottom;
+      opacity: 0;
+      transition: opacity 5s linear;
+    }
+
+    #sky-photo-dawn {
+      opacity: 1;
+    }
+
+    .celestial-body {
+      position: absolute;
+      z-index: 4;
+      width: 32px;
+      height: 32px;
+      margin: -16px 0 0 -16px;
+      border-radius: 50%;
+      will-change: left, top;
+      transition: left 30s linear, top 30s linear, opacity 4s ease;
+    }
+
+    .sun {
+      background: radial-gradient(circle at 38% 36%, #fff8df 0%, #ffe6b4 62%, #f5bf83 100%);
+      box-shadow: 0 0 24px 8px rgba(255, 210, 156, 0.22), 0 0 78px 24px rgba(255, 194, 137, 0.12);
+    }
+
+    .moon {
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 235, 0.38);
+      background:
+        radial-gradient(circle at 68% 32%, rgba(120, 122, 119, 0.18) 0 5%, transparent 6%),
+        radial-gradient(circle at 32% 67%, rgba(120, 122, 119, 0.14) 0 8%, transparent 9%),
+        radial-gradient(circle at 62% 74%, rgba(120, 122, 119, 0.12) 0 4%, transparent 5%),
+        radial-gradient(circle at 36% 34%, #fffef1, #e6e3d6 76%);
+      box-shadow: 0 0 22px rgba(255, 248, 200, 0.2);
+      transition: left 30s linear, top 30s linear, opacity 4s ease, box-shadow 4s ease;
+    }
+
+    .moon::before {
+      position: absolute;
+      inset: -1px;
+      content: "";
+      border-radius: 50%;
+      background: rgba(12, 27, 47, 0.82);
+      mix-blend-mode: multiply;
+      transform: translateX(var(--moon-shadow-shift, 0px));
+      transition: transform 2s ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sky-scene,
+      .sky-backdrop,
+      .sky-photo,
+      .celestial-body,
+      .moon,
+      .moon::before {
+        animation: none;
+        transition-duration: 0.01ms;
+      }
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 1180px;
+      background: #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.08);
+      padding: 36px 40px;
+      min-height: calc(100vh - 32px);
+      display: flex;
+      flex-direction: column;
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    body[data-page="home"] .container {
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .theme-controls {
+      align-self: flex-end;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 0 0 18px;
+    }
+
+    .device-clock {
+      color: #667085;
+      font-size: 12px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .theme-toggle,
+    .theme-auto-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 38px;
+      padding: 6px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #1f2937;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .theme-toggle:hover,
+    .theme-auto-btn:hover {
+      border-color: #f05a28;
+    }
+
+    .theme-auto-btn[hidden] {
+      display: none;
+    }
+
+    .theme-track {
+      position: relative;
+      display: inline-flex;
+      flex: 0 0 52px;
+      align-items: center;
+      justify-content: space-between;
+      width: 52px;
+      height: 28px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #9a6700;
+      transition: background-color 0.35s ease;
+    }
+
+    .theme-track-sun,
+    .theme-track-moon {
+      position: relative;
+      z-index: 1;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .theme-thumb {
+      position: absolute;
+      z-index: 2;
+      top: 3px;
+      left: 3px;
+      display: grid;
+      width: 22px;
+      height: 22px;
+      place-items: center;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+      font-size: 13px;
+      transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.3s ease;
+    }
+
+    body[data-theme="dark"] {
+      background-color: #111827;
+      color: #e5e7eb;
+    }
+
+    body[data-theme="dark"] .container {
+      background: #1f2937;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
+    }
+
+    body[data-theme="dark"][data-page="home"] .container {
+      background: transparent;
+      box-shadow: none;
+    }
+
+    body[data-theme="dark"] .theme-toggle,
+    body[data-theme="dark"] .theme-auto-btn {
+      background: #374151;
+      border-color: #4b5563;
+      color: #f9fafb;
+    }
+
+    body[data-theme="dark"] .device-clock {
+      color: #cbd5e1;
+    }
+
+    body[data-theme="dark"] .theme-track {
+      background: #374151;
+      color: #fbbf24;
+    }
+
+    body[data-theme="dark"] .theme-thumb {
+      transform: translateX(24px);
+      background: #111827;
+    }
+
+    body[data-theme="dark"] .home-subtitle,
+    body[data-theme="dark"] h2 {
+      color: #f9fafb;
+    }
+
+    body[data-theme="dark"] .menu-btn,
+    body[data-theme="dark"] .choice-card {
+      background: #273449;
+      border-color: #475569;
+      color: #f3f4f6;
+    }
+
+    body[data-theme="dark"] #home .menu-btn {
+      border-left-color: #475569;
+    }
+
+    body[data-theme="dark"] .menu-btn:hover,
+    body[data-theme="dark"] .choice-card.selected {
+      background: #3b2a25;
+      border-color: #f05a28;
+    }
+
+    body[data-theme="dark"] .back-link {
+      color: #d1d5db;
+    }
+
+    body[data-theme="dark"] .steps-box {
+      background: #273449;
+      border-color: #475569;
+    }
+
+    body[data-theme="dark"] .steps-box p,
+    body[data-theme="dark"] .steps-list {
+      color: #e5e7eb;
+    }
+
+    body[data-theme="dark"] .img-wrapper,
+    body[data-theme="dark"] .choice-card img,
+    body[data-theme="dark"] .wide-media {
+      background: #111827;
+      border-color: #475569;
+    }
+
+    body[data-theme="dark"] .img-wrapper,
+    body[data-theme="dark"] .img-caption {
+      color: #d1d5db;
+    }
+
+    body[data-theme="dark"] .success-note {
+      background: #14342d;
+      border-color: #1f6b56;
+      color: #a7f3d0;
+    }
+
+    body[data-theme="dark"] .warning-note {
+      background: #3b2a18;
+      border-color: #854d0e;
+      color: #fed7aa;
+    }
+
+    body[data-theme="dark"] .credential-box {
+      background: #3b321c;
+      border-color: #786020;
+      color: #fef3c7;
+    }
+
+    body[data-theme="dark"] .secondary-btn {
+      background: #374151;
+    }
+
+    body[data-theme="dark"] .secondary-btn:hover {
+      background: #4b5563;
+    }
+
+    .page {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      animation: fadeIn 0.2s ease-in-out;
+    }
+
+    .page.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Үндсэн нүүр */
+    #home {
+      max-width: 920px;
+      width: 100%;
+      margin: 0 auto;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    #home .home-subtitle,
+    #home .menu-btn {
+      text-align: center;
+    }
+
+    #home .menu-btn {
+      border-left: 1.5px solid #e5e7eb;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      border-radius: 12px;
+      font-size: 18px;
+      line-height: 1.45;
+    }
+
+    .home-subtitle {
+      font-size: 14px;
+      font-weight: 600;
+      color: #1f2937;
+      margin-bottom: 20px;
+      line-height: 1.4;
+    }
+
+    .menu-btn {
+      width: 100%;
+      text-align: left;
+      background: #ffffff;
+      border: 1.5px solid #e5e7eb;
+      border-left: 5px solid #f05a28;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 14px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #111827;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .menu-btn:hover {
+      background: #fff7f4;
+      border-color: #f05a28;
+    }
+
+    /* Дотор хуудсууд */
+    .top-nav {
+      margin-bottom: 14px;
+    }
+
+    .back-link {
+      background: none;
+      border: none;
+      color: #4b5563;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 0;
+    }
+
+    .back-link:hover {
+      color: #f05a28;
+    }
+
+    h2 {
+      font-size: 22px;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 14px;
+      line-height: 1.35;
+    }
+
+    .steps-box,
+    .image-grid,
+    .choice-grid,
+    .wide-media,
+    .success-note,
+    .warning-note,
+    .credential-box,
+    .footer-action {
+      width: 100%;
+    }
+
+    .steps-box {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+    }
+
+    .steps-box p {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: #374151;
+    }
+
+    .steps-list {
+      padding-left: 18px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: #1f2937;
+    }
+
+    .steps-list li {
+      margin-bottom: 6px;
+    }
+
+    /* Зургийн хэсэг */
+    .image-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .img-card {
+      text-align: center;
+    }
+
+    .img-wrapper {
+      width: 100%;
+      aspect-ratio: 9 / 16;
+      background: #f3f4f6;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: #6b7280;
+      margin-bottom: 6px;
+    }
+
+    .img-wrapper img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .img-caption {
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+    }
+
+    .success-note {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #065f46;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      margin-bottom: 18px;
+    }
+
+    .footer-action {
+      margin-top: auto;
+      padding-top: 8px;
+    }
+
+    .primary-btn {
+      width: 100%;
+      background-color: #f05a28;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .primary-btn:hover {
+      background-color: #d94b1d;
+    }
+
+    .secondary-btn {
+      width: 100%;
+      background-color: #1f2937;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .secondary-btn:hover {
+      background-color: #111827;
+    }
+
+    .warning-note {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      color: #9a3412;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      margin-bottom: 18px;
+    }
+
+    .choice-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .choice-card {
+      border: 1.5px solid #e5e7eb;
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 8px;
+      cursor: pointer;
+      text-align: left;
+      color: #374151;
+      font-size: 12.5px;
+      line-height: 1.35;
+    }
+
+    .choice-card img {
+      width: 100%;
+      height: 300px;
+      object-fit: contain;
+      background: #f3f4f6;
+      border-radius: 5px;
+      margin-bottom: 7px;
+    }
+
+    .choice-card.selected {
+      border: 2px solid #f05a28;
+      background: #fff7f4;
+    }
+
+    .wide-media {
+      width: 100%;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      margin-bottom: 18px;
+      overflow: hidden;
+      background: #f3f4f6;
+    }
+
+    .wide-media img,
+    .wide-media video {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .credential-box {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #78350f;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 520px) {
+      body {
+        padding: 0;
+      }
+
+      .container {
+        max-width: 480px;
+        min-height: 100vh;
+        border-radius: 0;
+        padding: 24px 20px;
+      }
+
+      h2 {
+        font-size: 17px;
+      }
+
+      .choice-grid,
+      .image-grid {
+        gap: 10px;
+      }
+
+      .choice-card img {
+        height: 180px;
+        object-fit: cover;
+      }
+
+      #home .menu-btn {
+        padding: 17px 14px;
+        margin-bottom: 12px;
+        font-size: 16px;
+      }
+    }
+  </style>
+</head>
+<body data-page="home">
+
+  <div class="sky-scene" aria-hidden="true">
+    <img id="sky-backdrop-current" class="sky-backdrop" src="src/station-cycle/frame-1.jpeg" alt="">
+    <img id="sky-backdrop-next" class="sky-backdrop" src="src/station-cycle/frame-2.jpeg" alt="">
+    <img id="sky-photo-dawn" class="sky-photo" src="src/station-cycle/frame-1.jpeg" data-time="05:00" alt="">
+    <img class="sky-photo" src="src/station-cycle/frame-2.jpeg" data-time="08:00" alt="">
+    <img class="sky-photo" src="src/station-cycle/frame-3.jpeg" data-time="12:00" alt="">
+    <img class="sky-photo" src="src/station-cycle/frame-4.jpeg" data-time="17:00" alt="">
+    <img class="sky-photo" src="src/station-cycle/frame-5.jpeg" data-time="18:30" alt="">
+    <img class="sky-photo" src="src/station-cycle/frame-6.jpeg" data-time="20:00" alt="">
+    <img class="sky-photo" src="src/station-cycle/frame-7.jpeg" data-time="21:30" alt="">
+    <img class="sky-photo" src="src/station-cycle/frame-8.jpeg" data-time="23:30" alt="">
+    <img class="sky-photo" src="src/station-cycle/frame-9.jpeg" data-time="02:00" alt="">
+    <div id="sun" class="celestial-body sun"></div>
+    <div id="moon" class="celestial-body moon"></div>
+  </div>
+
+  <div class="container">
+    <div class="theme-controls">
+      <time id="device-clock" class="device-clock"></time>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Гэрэлтэй болон харанхуй горим солих" title="Автомат горимд өдөр 06:00–18:00 гэрэлтэй, бусад үед харанхуй байна." onclick="toggleTheme()">
+        <span class="theme-track" aria-hidden="true">
+          <span class="theme-track-sun">☀</span>
+          <span class="theme-track-moon">☾</span>
+          <span id="theme-thumb" class="theme-thumb">☀</span>
+        </span>
+        <span id="theme-label">Автомат · Өдөр</span>
+      </button>
+      <button id="theme-auto-btn" class="theme-auto-btn" type="button" hidden onclick="useAutoTheme()">Автомат горим</button>
+    </div>
+
+    <!-- Үндсэн нүүр -->
+    <section id="home" class="page active">
+      <button class="menu-btn" onclick="showPage('trouble-1')">
+        Түгээгүүрт борлуулалт дамжуулахад алдаа гарлаа болон нэгтгэл авахад алдаа гарлаа
+      </button>
+
+      <button class="menu-btn" onclick="showPage('offline-1')">
+        Андройд ПОС терминалыг офлайн төлөвт шилжүүлэх заавар
+      </button>
+
+      <button class="menu-btn" onclick="showPage('online-1')">
+        Андройд ПОС терминалыг онлайн төлөвт шилжүүлэх заавар
+      </button>
+    </section>
+
+    <!-- Борлуулалт дамжуулахад алдаа: Алхам 1 -->
+    <section id="trouble-1" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('home')">← Буцах</button>
+      </div>
+      <h2>Борлуулалт дамжуулахад алдаа заах тохиолдол</h2>
+      <div class="steps-box">
+        <p><strong>Алхам 1:</strong> ПОС төхөөрөмжийн дэлгэцийн дээд хэсэгт байрлах сүлжээний төлөвийг шалгаж, тохирох зургийг сонгоно уу.</p>
+      </div>
+      <div class="choice-grid">
+        <button class="choice-card" onclick="selectWifi(this, 'on')">
+          <img src="src/wifi/wifi_on.png" alt="Wi-Fi холбогдсон">
+          <strong>Wi-Fi сүлжээ холбогдсон байна</strong>
+        </button>
+        <button class="choice-card" onclick="selectWifi(this, 'off')">
+          <img src="src/wifi/wifi_off.png" alt="Wi-Fi холбогдоогүй">
+          <strong>Wi-Fi сүлжээ холбогдоогүй байна</strong>
+        </button>
+      </div>
+      <div id="wifi-warning" class="warning-note" style="display:none;">
+        Wi-Fi сүлжээ холбогдоогүй бол Wi-Fi-д холбоод энэ зааврыг үргэлжлүүлнэ үү.
+      </div>
+      <div class="footer-action">
+        <button id="trouble-next-1" class="primary-btn" style="display:none;" onclick="showPage('trouble-2')">Дараах алхам руу шилжих →</button>
+      </div>
+    </section>
+
+    <!-- Алхам 2 -->
+    <section id="trouble-2" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('trouble-1')">← Буцах</button>
+      </div>
+      <h2>Борлуулалт дамжуулахад алдаа заах тохиолдол</h2>
+      <div class="steps-box">
+        <p>Төв компьютер дээр дараах үйлдлүүдийг дарааллын дагуу гүйцэтгэнэ үү:</p>
+        <ol class="steps-list">
+          <li>Компьютерын гарын <strong>Windows товчлуур</strong> дээр дарна.</li>
+          <li>Хайлтын хэсэгт <strong>"services"</strong> гэж бичнэ.</li>
+          <li>Илэрсэн Services аппликейшн дээр хулганы <strong>баруун товчийг (mouse 2)</strong> дарна.</li>
+          <li>Нэмэлт цэснээс <strong>"Run as administrator"</strong> сонголтыг хийж ажиллуулна уу.</li>
+        </ol>
+      </div>
+      <div class="wide-media">
+        <p class="warning-note">Видео материалуудыг нийтийн хувилбарт оруулаагүй.</p>
+      </div>
+      <div class="steps-box">
+        <p><strong>Алхам 2.1:</strong> "Run as administrator" үйлдлийг хийсний дараа дэлгэц дээр гарч ирсэн баталгаажуулах цонхны хэлбэрийг сонгоно уу.</p>
+      </div>
+      <div class="warning-note">
+  <strong>Нэвтрэх эрх:</strong> Нэвтрэх мэдээллийг нийтийн зааварт оруулахгүй. Эрх бүхий админаас авна уу.
+</div>
+      <div id="credential-box" class="credential-box" style="display:none;"></div>
+      <div class="footer-action">
+        <button id="trouble-next-2" class="primary-btn" style="display:none;" onclick="showPage('trouble-3')">Алхам 3 руу шилжих →</button>
+      </div>
+    </section>
+
+    <!-- Алхам 3 -->
+    <section id="trouble-3" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('trouble-2')">← Буцах</button>
+      </div>
+      <h2>Борлуулалт дамжуулахад алдаа заах тохиолдол</h2>
+      <div class="steps-box">
+        <p><strong>Алхам 3:</strong> Сонгосон цонхны дагуу нэвтрэх нэр болон нууц үгийг оруулж <strong>"Yes"</strong> товчийг дарснаар <strong>Services</strong> үндсэн цонх нээгдэнэ.</p>
+      </div>
+      <div class="steps-box">
+        <p><strong>Үйлчилгээг (Services) хайж дахин ажиллуулах заавар:</strong></p>
+        <ol class="steps-list">
+          <li><strong>Жагсаалтыг эрэмбэлэх:</strong> Нээгдсэн цонхны жагсаалтын дээд хэсэгт байрлах <strong>"Name"</strong> багана дээр дарж, үйлчилгээнүүдийг цагаан толгойн дарааллаар эрэмбэлнэ.</li>
+          <li><strong>Shunkhlai үйлчилгээг хайж олох:</strong> Жагсаалтын аль нэг мөр дээр дараад, гарын хавтангаас <strong>"S"</strong> үсгийг дарахад тухайн үсгээр эхэлсэн үйлчилгээнүүд рүү шилжинэ. Тэндээс <strong>"ShunkhlaiPTSMaster"</strong> гэсэн нэртэй үйлчилгээг олно уу.</li>
+          <li><strong>Үйлчилгээний өнөөгийн төлөвийг сонгох:</strong> "ShunkhlaiPTSMaster" үйлчилгээг сонгоход зүүн талын цонхонд таны компьютерын дэлгэц дээр аль төлөв харагдаж байна вэ? Тохирохыг нь доороос сонгоно уу.</li>
+        </ol>
+      </div>
+      <div class="wide-media">
+        <img src="src/service/services.png" alt="Windows Services цонх">
+      </div>
+      <div class="choice-grid">
+        <button class="choice-card" onclick="selectService(this, 'start')">
+          <img src="src/service/services_start.png" alt="Start төлөв">
+          <strong>Үйлчилгээний төлөв "Start" гэж харагдаж байна</strong>
+        </button>
+        <button class="choice-card" onclick="selectService(this, 'stop')">
+          <img src="src/service/services_stop.png" alt="Stop эсвэл Restart төлөв">
+          <strong>Үйлчилгээний төлөв "Stop" эсвэл "Restart" гэж харагдаж байна</strong>
+        </button>
+      </div>
+      <div id="service-action" class="warning-note" style="display:none;"></div>
+      <div class="footer-action">
+        <button id="trouble-next-3" class="primary-btn" style="display:none;" onclick="showPage('trouble-4')">Алхам 4 рүү шилжих →</button>
+      </div>
+    </section>
+
+    <!-- Алхам 4 -->
+    <section id="trouble-4" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('trouble-3')">← Буцах</button>
+      </div>
+      <h2>Борлуулалт дамжуулахад алдаа заах тохиолдол</h2>
+      <div class="steps-box">
+        <p><strong>Алхам 4:</strong> PTS Config програмыг ажиллуулж, тохиргоог шалгах заавар.</p>
+        <ol class="steps-list">
+          <li>Компьютерын дэлгэц дээр байрлах <strong>"PTSConfig"</strong> эсвэл холбогдох хавтсыг нээнэ.</li>
+          <li>Програм дээр хулганы баруун товчийг дарж <strong>"Run as administrator"</strong> сонголтоор ажиллуулна уу.</li>
+        </ol>
+      </div>
+      <div class="wide-media">
+        <p class="warning-note">Видео материалуудыг нийтийн хувилбарт оруулаагүй.</p>
+      </div>
+      <div class="wide-media">
+        <img src="src/service/pts_config1.png" alt="PTS Config цонх">
+      </div>
+      <div class="steps-box">
+        <p><strong>PTS Config програм нээгдсэн байдал:</strong> Програмыг амжилттай ажиллуулсны дараа таны дэлгэц дээр дээрх зурагтай адил тохиргооны үндсэн цонх нээгдэнэ.</p>
+      </div>
+      <div class="footer-action">
+        <button class="primary-btn" onclick="showPage('trouble-5')">Алхам 5 рүү шилжих →</button>
+      </div>
+    </section>
+
+    <!-- Алхам 5 -->
+    <section id="trouble-5" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('trouble-4')">← Буцах</button>
+      </div>
+      <h2>Алхам 5: Төв компьютер дээр холболтыг шалгах</h2>
+      <div class="steps-box">
+        <p><strong>Түгээгүүрийн холболтыг шалгаж баталгаажуулах заавар:</strong></p>
+        <ol class="steps-list">
+          <li>PTS Config програм дотроос хамгийн эхэнд байрлах <strong>"Connect"</strong> товчийг дарна.</li>
+          <li>Холболт амжилттай болж, улаан өнгөөр <strong>"Connected"</strong> гэсэн бичиг гарахыг хүлээнэ.</li>
+          <li>Холбогдсоны дараа доод талын цэснээс <strong>"Control"</strong> гэсэн сонголтыг дарж нээнэ.</li>
+          <li>Шинээр нээгдсэн цонхонд <strong>"Turn on"</strong> товчийг дарахад түгээгүүрүүд шууд холбогдож, төлөв нь <strong>Idle</strong> эсвэл <strong>Nozzle work</strong> болж солигдоно.</li>
+          <li>Үүний дараа <strong>"Restart PTS controller"</strong> товчлуур дээр дарахад түр хугацаанд <strong>Offline</strong> төлөвт шилжээд буцаад хэвийн <strong>Idle / Nozzle work</strong> төлөвт орно.</li>
+          <li>Шалгаж дууссаны дараа заавал <strong>"Turn off"</strong> товчийг дарж, хамгийн сүүлд нь <strong>"Disconnect"</strong> товчийг дарж програмыг хаана уу.</li>
+        </ol>
+      </div>
+      <div class="wide-media">
+        <p class="warning-note">Видео материалуудыг нийтийн хувилбарт оруулаагүй.</p>
+      </div>
+      <div class="footer-action">
+        <button class="primary-btn" onclick="showPage('trouble-6')">Алхам 6 руу шилжих →</button>
+      </div>
+    </section>
+
+    <!-- Алхам 6 -->
+    <section id="trouble-6" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('trouble-5')">← Буцах</button>
+      </div>
+      <h2>Алхам 6: Андройд ПОС терминал дээрээс түгээгүүрийн милл гарч ирж байгааг шалгах</h2>
+      <div class="steps-box">
+        <p><strong>Гүйцэтгэх зааварчилгаа:</strong></p>
+        <ol class="steps-list">
+          <li>Андройд ПОС терминалаас <strong>"Нэгтгэл"</strong> гэсэн товчлуур дээр дарна.</li>
+          <li>Хошууны бүх мэдээлэл гарч иртэл түр хүлээнэ. Түгээгүүрийн милл бүрэн гарч ирэхэд <strong>"Нэгтгэл эхлүүлэх"</strong> товчлуур идэвхтэй болно.</li>
+          <li><u>Тус товчлуур дээр дарахгүйгээр</u> дэлгэцийн дээд хэсэгт байрлах <strong>Байшин хэлбэртэй Icon (Home)</strong> дээр дарж үндсэн дэлгэц рүү буцна.</li>
+          <li>Буцаж ороод <strong>"Түгээлт эхлүүлэх"</strong> гэж орно. Ингэснээр хошуунд борлуулалт дамжуулахад алдаа гарахгүй, хэвийн ажиллана.</li>
+        </ol>
+      </div>
+      <div class="image-grid">
+        <div class="img-card">
+          <div class="img-wrapper"><img src="src/service/screen6.png" alt="Нэгтгэл цэс"></div>
+          <div class="img-caption">Нэгтгэл цэс</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper"><img src="src/service/screen2.png" alt="Уншиж буй төлөв"></div>
+          <div class="img-caption">Уншиж байна</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper"><img src="src/service/screen3.png" alt="Милл гарсан төлөв"></div>
+          <div class="img-caption">Милл гарсан</div>
+        </div>
+      </div>
+      <div class="warning-note">
+        <strong>Хэрэв Зураг 2 шиг тасралтгүй уншаад милл гарч ирэхгүй байвал:</strong><br>
+        Холболтын IP хаяг зөрүүтэй байх магадлалтай тул дараагийн зааврыг үргэлжлүүлэн шалгана уу.
+      </div>
+      <div class="success-note">
+        <strong>Борлуулалт шалгах процесс дууслаа.</strong><br>
+        Түгээгүүрийн милл хэвийн уншигдсан бол ПОС терминал дээр борлуулалт амжилттай хийгдэх болно.
+      </div>
+      <div class="footer-action">
+        <button class="primary-btn" onclick="showPage('trouble-7')">Милл гарч ирэхгүй бол Алхам 7 →</button>
+      </div>
+    </section>
+
+    <!-- Алхам 7 -->
+    <section id="trouble-7" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('trouble-6')">← Буцах</button>
+      </div>
+      <h2>Алхам 7: Компьютерын IP хаяг шалгаж, ПОС дээр тохируулах</h2>
+      <div class="steps-box">
+        <p><strong>Төв компьютерын IPv4 хаяг харах заавар:</strong></p>
+        <ol class="steps-list">
+          <li>Компьютерын гарын <strong>Windows товчлуур</strong> дээр дарж <strong>"cmd"</strong> гэж бичиж хайна.</li>
+          <li>Илэрсэн Command Prompt цонхыг нээж, цонхонд <strong>"ipconfig"</strong> гэж бичээд гарын <strong>Enter</strong> товчийг дарна.</li>
+          <li>Гарч ирсэн мэдээллүүд дундаас <strong>IPv4 Address</strong> мөрний ард байрлах <strong>192.168.х.х</strong> гэсэн хаягийг харна.</li>
+        </ol>
+      </div>
+      <div class="wide-media">
+        <p class="warning-note">Видео материалуудыг нийтийн хувилбарт оруулаагүй.</p>
+      </div>
+      <div class="steps-box">
+        <p><strong>Андройд ПОС терминал дээр хаяг шалгаж, өөрчлөх заавар:</strong></p>
+        <ol class="steps-list">
+          <li>Андройд ПОС терминалыг дараах зургуудын дагуу нээж шалгана (<strong>Screen1, Screen4, Screen5</strong>).</li>
+          <li><strong>Screen5</strong> дэлгэц дээрх <strong>192.168.х.х</strong> хаягийг дээрх ipconfig-оор гарч ирсэн IPv4 хаягтай адилхан байгаа эсэхийг тулгана.</li>
+          <li>Хэрэв хаяг нь <u>өөр байвал</u> ПОС төхөөрөмж дээрх хаягийг ipconfig-оор гарч ирсэн хаягтай яг ижилхэн болгон засаж бичээд <strong>"Хадгалах"</strong> товчлуур дээр дарна.</li>
+        </ol>
+      </div>
+      <div class="image-grid">
+        <div class="img-card">
+          <div class="img-wrapper"><img src="src/service/screen1.png" alt="ПОС тохиргоо"></div>
+          <div class="img-caption">Зураг 1 (Screen1)</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper"><img src="src/service/screen4.png" alt="ПОС PTS тохиргоо"></div>
+          <div class="img-caption">Зураг 4 (Screen4)</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper"><img src="src/service/screen5.png" alt="POS IP хаяг"></div>
+          <div class="img-caption">Зураг 5 (Screen5 - IP хаяг)</div>
+        </div>
+      </div>
+      <div class="success-note">
+        <strong>Баталгаажуулалт:</strong> IP хаягийг хадгалсны дараа ПОС терминал дээр дахин "Нэгтгэл" цэс рүү ороход
+        <strong>Screen1 → Screen2 → Screen3</strong> дарааллаар хэвийн уншиж, Screen3-тай адилхан милл бүрэн гарч ирэх ёстой.
+        Ингэсэн тохиолдолд хошуунд борлуулалт дамжуулахад ямар нэгэн алдаа гарахгүй, хэвийн үргэлжилнэ.
+      </div>
+      <div class="image-grid">
+        <div class="img-card">
+          <div class="img-wrapper"><img src="src/service/screen6.png" alt="Дахин шалгалт: Нэгтгэл цэс"></div>
+          <div class="img-caption">Screen1 (Нэгтгэл)</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper"><img src="src/service/screen2.png" alt="Дахин шалгалт: уншиж байна"></div>
+          <div class="img-caption">Screen2 (Уншиж байна)</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper"><img src="src/service/screen3.png" alt="Дахин шалгалт: амжилттай"></div>
+          <div class="img-caption">Screen3 (Амжилттай)</div>
+        </div>
+      </div>
+      <div class="footer-action">
+        <button class="secondary-btn" onclick="showPage('home')">Үндсэн цэслүү буцах</button>
+      </div>
+    </section>
+
+    <!-- Офлайн болгох 1 -->
+    <section id="offline-1" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('home')">← Буцах</button>
+      </div>
+
+      <h2>Андройд ПОС терминалыг офлайн төлөвт шилжүүлэх заавар</h2>
+
+      <div class="steps-box">
+        <p>Андройд пос терминалыг офлайн төлөвт шилжүүлэх арга:</p>
+        <ol class="steps-list">
+          <li>Доорх зургуудыг харж эхлээд <strong>Тохиргоо</strong> цэсийг сонгоно уу.</li>
+          <li>Тохиргоо дотроос <strong>PTS тохиргоог</strong> сонгоно уу.</li>
+          <li><strong>Офлайн болгох</strong> гэсэн товчлуур дээр дарна уу.</li>
+        </ol>
+      </div>
+
+      <div class="image-grid">
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/offline-home.png" alt="Зураг 1">
+          </div>
+          <div class="img-caption">Зураг 1</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/offline-steps.png" alt="Зураг 2">
+          </div>
+          <div class="img-caption">Зураг 2</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/screen3.PNG" alt="Зураг 3">
+          </div>
+          <div class="img-caption">Зураг 3</div>
+        </div>
+      </div>
+
+      <div class="footer-action">
+        <button class="primary-btn" onclick="showPage('offline-2')">Дараагийн алхам →</button>
+      </div>
+    </section>
+
+    <!-- Офлайн болгох 2 -->
+    <section id="offline-2" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('offline-1')">← Буцах</button>
+      </div>
+
+      <h2>Андройд ПОС терминалыг офлайн төлөвт шилжүүлэх заавар</h2>
+
+      <div class="steps-box">
+        <ol class="steps-list" start="4">
+          <li><strong>Офлайн болгох</strong> гэх товч дарах үед таньд <em>"OTP код оруулна уу"</em> гэх шинэ цонх гарч ирнэ.</li>
+          <li>Шуурхай зохицуулалтын албанаас таньд 4 орон бүхий тоог оруулаад батлах товч дарна.</li>
+          <li>Үндсэн дэлгэц дээрх <strong>Борлуулалт</strong> цонх гарч ирнэ.</li>
+        </ol>
+      </div>
+
+      <div class="image-grid">
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/screen3.PNG" alt="Зураг 4">
+          </div>
+          <div class="img-caption">Зураг 4</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/screen4.PNG" alt="Зураг 5">
+          </div>
+          <div class="img-caption">Зураг 5</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/offline-home.png" alt="Зураг 6">
+          </div>
+          <div class="img-caption">Зураг 6</div>
+        </div>
+      </div>
+
+      <div class="success-note">
+        Ийнхүү та андройд пос терминалыг офлайн төлөвт амжилттай шилжүүлж чадлаа. Танд амжилт хүсье!
+      </div>
+
+      <div class="footer-action">
+        <button class="secondary-btn" onclick="showPage('home')">Үндсэн цэслүү буцах</button>
+      </div>
+    </section>
+
+    <!-- Онлайн болгох 1 -->
+    <section id="online-1" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('home')">← Буцах</button>
+      </div>
+
+      <h2>Андройд ПОС терминалыг онлайн төлөвт шилжүүлэх заавар</h2>
+
+      <div class="steps-box">
+        <p>Андройд пос терминалыг онлайн төлөвт шилжүүлэх арга:</p>
+        <ol class="steps-list">
+          <li>Доорх зургуудыг харж эхлээд <strong>Тохиргоо</strong> цэсийг сонгоно уу.</li>
+          <li>Тохиргоо дотроос <strong>PTS тохиргоог</strong> сонгоно уу.</li>
+          <li><strong>Онлайн болгох</strong> гэсэн товчлуур дээр дарна уу.</li>
+        </ol>
+      </div>
+
+      <div class="image-grid">
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/offline-home.png" alt="Зураг 1">
+          </div>
+          <div class="img-caption">Зураг 1</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/screen2.PNG" alt="Зураг 2">
+          </div>
+          <div class="img-caption">Зураг 2</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/screen3.PNG" alt="Зураг 3">
+          </div>
+          <div class="img-caption">Зураг 3</div>
+        </div>
+      </div>
+
+      <div class="footer-action">
+        <button class="primary-btn" onclick="showPage('online-2')">Дараагийн алхам →</button>
+      </div>
+    </section>
+
+    <!-- Онлайн болгох 2 -->
+    <section id="online-2" class="page">
+      <div class="top-nav">
+        <button class="back-link" onclick="showPage('online-1')">← Буцах</button>
+      </div>
+
+      <h2>Андройд ПОС терминалыг онлайн төлөвт шилжүүлэх заавар</h2>
+
+      <div class="steps-box">
+        <ol class="steps-list" start="4">
+          <li><strong>Онлайн болгох</strong> гэх товч дарах үед таньд <em>"OTP код оруулна уу"</em> гэх шинэ цонх гарч ирнэ.</li>
+          <li>Шуурхай зохицуулалтын албанаас таньд 4 орон бүхий тоог оруулаад батлах товч дарна.</li>
+          <li>Үндсэн дэлгэц дээрх <strong>Түгээлт эхлүүлэх</strong> цонх гарч ирнэ.</li>
+        </ol>
+      </div>
+
+      <div class="image-grid">
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/screen3.PNG" alt="Зураг 4">
+          </div>
+          <div class="img-caption">Зураг 4</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/screen4.PNG" alt="Зураг 5">
+          </div>
+          <div class="img-caption">Зураг 5</div>
+        </div>
+        <div class="img-card">
+          <div class="img-wrapper">
+            <img src="src/pos/screen1.PNG" alt="Зураг 6">
+          </div>
+          <div class="img-caption">Зураг 6</div>
+        </div>
+      </div>
+
+      <div class="success-note">
+        Ийнхүү та андройд пос терминалыг онлайн төлөвт амжилттай шилжүүлж чадлаа. Танд амжилт хүсье!
+      </div>
+
+      <div class="footer-action">
+        <button class="secondary-btn" onclick="showPage('home')">Үндсэн цэслүү буцах</button>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const themeToggle = document.getElementById('theme-toggle');
+    const themeThumb = document.getElementById('theme-thumb');
+    const themeLabel = document.getElementById('theme-label');
+    const themeAutoButton = document.getElementById('theme-auto-btn');
+    const deviceClock = document.getElementById('device-clock');
+    const sun = document.getElementById('sun');
+    const moon = document.getElementById('moon');
+    const photoBackdropCurrent = document.getElementById('sky-backdrop-current');
+    const photoBackdropNext = document.getElementById('sky-backdrop-next');
+    const photoKeyframes = Array.from(document.querySelectorAll('.sky-photo')).map(image => {
+      const [hour, minute] = image.dataset.time.split(':').map(Number);
+      return { image, minuteOfDay: hour * 60 + minute };
+    });
+    const photoCycleStart = photoKeyframes[0].minuteOfDay;
+    const photoFrameOffsets = photoKeyframes.map(({ minuteOfDay }) => (
+      (minuteOfDay - photoCycleStart + 1440) % 1440
+    ));
+    if (photoKeyframes.length < 2 || photoFrameOffsets.some((offset, index) => (
+      index > 0 && offset <= photoFrameOffsets[index - 1]
+    ))) {
+      throw new Error('Station photo keyframes must be ordered within one 24-hour cycle.');
+    }
+    let themeMode = 'auto';
+
+    function setTheme(theme) {
+      const isDark = theme === 'dark';
+      document.body.dataset.theme = isDark ? 'dark' : 'light';
+      themeThumb.textContent = isDark ? '☾' : '☀';
+      themeToggle.setAttribute('aria-pressed', String(isDark));
+      if (themeMode === 'auto') {
+        themeLabel.textContent = `Автомат · ${isDark ? 'Шөнө' : 'Өдөр'}`;
+      } else {
+        themeLabel.textContent = `Гар тохиргоо · ${isDark ? 'Харанхуй' : 'Гэрэлтэй'}`;
+      }
+    }
+
+    function getThemeForDeviceTime(now) {
+      const hour = now.getHours();
+      return hour >= 18 || hour < 6 ? 'dark' : 'light';
+    }
+
+    function updateDeviceTimeAndTheme() {
+      const now = new Date();
+      const pad = value => String(value).padStart(2, '0');
+      const minuteOfDay = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+      deviceClock.textContent = `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())} · ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+      if (themeMode === 'auto') {
+        setTheme(getThemeForDeviceTime(now));
+      }
+
+      updatePhotoSequence(minuteOfDay);
+      updateCelestialScene(now, minuteOfDay);
+    }
+
+    function updatePhotoSequence(minuteOfDay) {
+      const cycleMinute = (minuteOfDay - photoCycleStart + 1440) % 1440;
+
+      for (let index = 0; index < photoKeyframes.length; index += 1) {
+        const nextIndex = (index + 1) % photoKeyframes.length;
+        const currentOffset = photoFrameOffsets[index];
+        const nextOffset = index === photoKeyframes.length - 1
+          ? 1440
+          : photoFrameOffsets[nextIndex];
+
+        if (cycleMinute < currentOffset || cycleMinute >= nextOffset) {
+          continue;
+        }
+
+        const progress = (cycleMinute - currentOffset) / (nextOffset - currentOffset);
+        const currentImage = photoKeyframes[index].image;
+        const nextImage = photoKeyframes[nextIndex].image;
+        photoKeyframes.forEach(({ image }) => {
+          image.style.opacity = '0';
+          image.style.zIndex = '1';
+        });
+        currentImage.style.opacity = '1';
+        nextImage.style.opacity = String(progress);
+        nextImage.style.zIndex = '2';
+        if (photoBackdropCurrent.src !== currentImage.src) {
+          photoBackdropCurrent.src = currentImage.src;
+        }
+        if (photoBackdropNext.src !== nextImage.src) {
+          photoBackdropNext.src = nextImage.src;
+        }
+        photoBackdropCurrent.style.opacity = '1';
+        photoBackdropNext.style.opacity = String(progress);
+        return;
+      }
+
+      throw new Error(`No station photo keyframe matches minute ${cycleMinute}.`);
+    }
+
+    function updateCelestialScene(now, minuteOfDay) {
+      const sunrise = 6 * 60;
+      const sunset = 18 * 60;
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = document.documentElement.clientHeight;
+      const skyPhoto = document.querySelector('.sky-photo');
+      const photoAspectRatio = skyPhoto.naturalWidth && skyPhoto.naturalHeight
+        ? skyPhoto.naturalWidth / skyPhoto.naturalHeight
+        : viewportWidth / viewportHeight;
+      const viewportAspectRatio = viewportWidth / viewportHeight;
+      const photoHorizon = 0.43;
+      const horizonRatio = viewportAspectRatio > photoAspectRatio
+        ? Math.max(0.12, 1 - (1 - photoHorizon) * (viewportAspectRatio / photoAspectRatio))
+        : photoHorizon;
+      const horizon = viewportHeight * horizonRatio;
+      const arcHeight = horizon * 0.72;
+      const celestialRadius = sun.offsetWidth / 2;
+      const celestialTravel = viewportWidth - celestialRadius * 2;
+
+      const sunProgress = (minuteOfDay - sunrise) / (sunset - sunrise);
+      const sunIsUp = sunProgress >= 0 && sunProgress <= 1;
+      const clampedSunProgress = Math.min(1, Math.max(0, sunProgress));
+      const sunX = celestialRadius + clampedSunProgress * celestialTravel;
+      const sunY = horizon - Math.sin(Math.PI * clampedSunProgress) * arcHeight;
+      sun.style.left = `${sunX}px`;
+      sun.style.top = `${sunY}px`;
+      sun.style.opacity = sunIsUp ? '1' : '0';
+
+      const julianDate = now.getTime() / 86400000 + 2440587.5;
+      const lunarCycle = 29.530588853;
+      const newMoonEpoch = 2451550.1;
+      const moonPhase = ((julianDate - newMoonEpoch) / lunarCycle % 1 + 1) % 1;
+      const moonIllumination = (1 - Math.cos(2 * Math.PI * moonPhase)) / 2;
+      const moonrise = (sunrise + moonPhase * 1440) % 1440;
+      const moonHoursSinceRise = (minuteOfDay - moonrise + 1440) % 1440;
+      const moonIsUp = moonHoursSinceRise < 720;
+      const moonProgress = moonHoursSinceRise / 720;
+
+      moon.style.left = `${celestialRadius + moonProgress * celestialTravel}px`;
+      moon.style.top = `${horizon - Math.sin(Math.PI * moonProgress) * arcHeight}px`;
+      moon.style.opacity = moonIsUp ? String(0.16 + moonIllumination * 0.84) : '0';
+
+      const moonShadowDirection = moonPhase < 0.5 ? -1 : 1;
+      const moonShadowOffset = (1 - Math.cos(2 * Math.PI * moonPhase)) * celestialRadius * moonShadowDirection;
+      moon.style.setProperty('--moon-shadow-shift', `${moonShadowOffset}px`);
+      moon.style.boxShadow = `0 0 ${6 + moonIllumination * 16}px rgba(255, 248, 200, ${0.06 + moonIllumination * 0.18})`;
+    }
+
+    function toggleTheme() {
+      themeMode = 'manual';
+      themeAutoButton.hidden = false;
+      const nextTheme = document.body.dataset.theme === 'dark' ? 'light' : 'dark';
+      setTheme(nextTheme);
+    }
+
+    function useAutoTheme() {
+      themeMode = 'auto';
+      themeAutoButton.hidden = true;
+      updateDeviceTimeAndTheme();
+    }
+
+    updateDeviceTimeAndTheme();
+    window.setInterval(updateDeviceTimeAndTheme, 30000);
+    window.addEventListener('resize', updateDeviceTimeAndTheme);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) updateDeviceTimeAndTheme();
+    });
+
+    function selectWifi(card, status) {
+      document.querySelectorAll('#trouble-1 .choice-card').forEach(item => item.classList.remove('selected'));
+      card.classList.add('selected');
+      const warning = document.getElementById('wifi-warning');
+      const next = document.getElementById('trouble-next-1');
+
+      if (status === 'off') {
+        warning.style.display = 'block';
+        next.style.display = 'none';
+      } else {
+        warning.style.display = 'none';
+        next.style.display = 'block';
+      }
+    }
+
+    function selectCredential() {
+      const credential = document.getElementById('credential-box');
+      const next = document.getElementById('trouble-next-2');
+      credential.style.display = 'block';
+      credential.textContent = 'Нэвтрэх мэдээллийг эрх бүхий админаас авна уу.';
+      next.style.display = 'block';
+    }
+    function selectService(card, status) {
+      document.querySelectorAll('#trouble-3 .choice-card').forEach(item => item.classList.remove('selected'));
+      card.classList.add('selected');
+      const action = document.getElementById('service-action');
+      const next = document.getElementById('trouble-next-3');
+      action.style.display = 'block';
+
+      if (status === 'start') {
+        action.innerHTML = '<strong>Гүйцэтгэх үйлдэл:</strong> Цонхны зүүн талд байрлах <strong>"Start the service"</strong> товчлуур дээр дарж үйлчилгээг асаана уу. Асаасны дараа таны компьютер дээрх төлөв доорх зураг шиг <strong>Stop / Restart</strong> болж өөрчлөгдөх ёстой.<div class="wide-media"><img src="src/service/services_stop.png" alt="Үйлчилгээ ассаны дараах төлөв"></div>';
+      } else {
+        action.innerHTML = '<strong>Гүйцэтгэх үйлдэл:</strong> Үйлчилгээ гацсан байх магадлалтай тул эхлээд зүүн талын <strong>"Stop the service"</strong> товчлуур дээр дарж үйлчилгээг бүрэн зогсооно.<br><br>Үүний дараа үйлчилгээ бүрэн зогсож, таны компьютерын дэлгэц шинэчлэгдэн доорх зураг шиг буцаад <strong>"Start"</strong> төлөвтэй болж харагдах ёстой.<div class="wide-media"><img src="src/service/services_start.png" alt="Үйлчилгээ зогссоны дараах төлөв"></div>Үүний дараа зүүн талын <strong>"Start the service"</strong> товчийг дахин дарж үйлчилгээгээ дахин ажиллуулаад доорх "Алхам 4" товчийг дарж шилжинэ үү.';
+      }
+      next.style.display = 'block';
+    }
+
+    function showPage(pageId) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById(pageId).classList.add('active');
+      document.body.dataset.page = pageId === 'home' ? 'home' : 'guide';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  </script>
+
+</body>
+</html>
